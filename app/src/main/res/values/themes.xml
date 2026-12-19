@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.DaftarKashofat" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#123B35</item>
+    </style>
+</resources>
