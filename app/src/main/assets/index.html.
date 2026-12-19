@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123b35"><title>دفتر الكشوفات</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#172b27;--muted:#687873;--green:#176b56;--line:#dce6e2;--red:#b42318}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{background:#123b35;color:white;padding:calc(20px + env(safe-area-inset-top)) 16px 24px;border-radius:0 0 22px 22px}
+header h1{margin:0;font-size:22px}
+header p{margin:6px 0 0;color:#d2e5df;font-size:13px}
+.wrap{max-width:900px;margin:auto;padding:14px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:-8px}
+.stat,.panel,.db{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px}
+.stat b{font-size:22px;display:block;color:var(--green)}
+.stat span,.hint{font-size:12px;color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.btn{border:0;border-radius:11px;padding:11px 14px;background:var(--green);color:white;font-weight:650;font-size:14px;cursor:pointer}
+.btn.secondary{background:#e5efeb;color:#164c40}
+.btn.danger{background:#fff0ef;color:var(--red)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.panel{margin:12px 0}
+.panel h2{font-size:16px;margin:0 0 12px}
+.dbs{display:grid;gap:9px}
+.db{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer}
+.db.active{border:2px solid var(--green);padding:13px}
+.db strong{display:block}
+.db small{color:var(--muted)}
+input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;background:#fff;color:var(--ink)}
+.searchrow{display:grid;grid-template-columns:1fr auto;gap:8px}
+.tablewrap{overflow:auto;max-height:55vh;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:560px;background:white;font-size:13px}
+th,td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:#edf4f1;position:sticky;top:0;z-index:1}
+td button{padding:6px 9px;font-size:12px}
+.empty{text-align:center;color:var(--muted);padding:24px}
+.modal{position:fixed;inset:0;background:#10251f88;display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.show{display:flex}
+.dialog{background:white;border-radius:18px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.18)}
+.dialog h3{margin:0 0 12px;font-size:17px}
+.dialog p.msg{margin:0 0 14px;font-size:14px;line-height:1.7;color:var(--ink);white-space:pre-wrap}
+.fields{display:grid;gap:10px}
+.field label{font-size:12px;color:var(--muted);display:block;margin:0 0 5px}
+.dialogfoot{display:flex;gap:8px;justify-content:flex-start;margin-top:15px}
+.note{background:#fff8e6;border:1px solid #f2dfad;color:#74530b;padding:11px;border-radius:12px;font-size:12px;line-height:1.7}
+.hidden{display:none!important}
+.topline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.topline h2{margin:0}
+.footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 0}
+@media(min-width:650px){.stats{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:1fr 1fr}}
+</style></head>
+<body>
+<header><div class="wrap"><h1>دفتر الكشوفات</h1><p>إدارة ملفات Excel محلياً على جهازك — دون حساب أو اتصال بالإنترنت</p></div></header>
+<main class="wrap">
+<div class="stats"><div class="stat"><b id="dbCount">0</b><span>عدد الكشوفات</span></div><div class="stat"><b id="rowCount">0</b><span>إجمالي السجلات</span></div><div class="stat"><b id="shownCount">0</b><span>نتائج البحث</span></div><div class="stat"><b>محلي</b><span>مكان حفظ البيانات</span></div></div>
+<div class="actions"><button class="btn" id="importBtn">＋ استيراد Excel / CSV</button><input id="fileInput" type="file" accept=".xlsx,.csv" multiple class="hidden"><button class="btn secondary" id="addBtn" disabled>＋ إضافة سجل</button><button class="btn secondary" id="exportBtn" disabled>↓ تصدير Excel</button><button class="btn secondary" id="backupBtn">نسخة احتياطية</button><input id="restoreInput" type="file" accept=".json" class="hidden"><button class="btn secondary" id="restoreBtn">استعادة نسخة</button></div>
+<div class="panel"><div class="topline"><h2>قواعد البيانات / الكشوفات</h2><span class="hint">اختر كشفاً لعرض سجلاته</span></div><div class="dbs" id="dbs"><div class="empty">لم تستورد أي كشف بعد.</div></div></div>
+<div class="panel"><div class="topline"><h2 id="recordsTitle">السجلات</h2><span class="hint" id="activeMeta">لا يوجد كشف محدد</span></div><div class="searchrow" style="margin:12px 0"><input id="search" placeholder="ابحث بالاسم أو بأي بيان..." disabled><button class="btn secondary" id="clearSearch">مسح</button></div><label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:-3px 0 12px"><input id="allSearch" type="checkbox" style="width:auto"> البحث في جميع الكشوفات</label><div class="tablewrap" id="tableWrap"><div class="empty">استورد ملف Excel للبدء.</div></div><p class="hint" id="paginationInfo"></p></div>
+<div class="note">تنبيه خصوصية: تُحفظ البيانات في مساحة التخزين المحلية على هذا الجهاز فقط. لا تُرسل إلى أي خادم. لا تمسح بيانات التطبيق قبل إنشاء نسخة احتياطية.</div>
+<div class="footer">دفتر الكشوفات · نسخة جاهزة للبناء · يدعم ملفات XLSX وCSV · احتفظ بنسخة احتياطية دورياً</div>
+</main>
+
+<!-- نافذة إضافة / تعديل سجل -->
+<div class="modal" id="editModal"><div class="dialog"><h3 id="modalTitle">إضافة سجل</h3><div class="fields" id="fields"></div><div class="dialogfoot"><button class="btn" id="saveRecord">حفظ</button><button class="btn secondary" id="cancelModal">إلغاء</button></div></div></div>
+
+<!-- نافذة تنبيه وتأكيد داخلية (بديل alert / confirm للـ WebView) -->
+<div class="modal" id="dialogModal"><div class="dialog"><h3 id="dialogTitle">تنبيه</h3><p class="msg" id="dialogMsg"></p><div class="dialogfoot" id="dialogFoot"></div></div></div>
+
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id);
+let dbs=[],activeId=null,editingIndex=null,visible=[],isBusy=false;
+const DB='daftar_kashofat_v1';
+
+// نوافذ داخلية بديلة عن alert و confirm لضمان العمل داخل Android WebView
+function showAlert(msg,title='تنبيه'){
+  return new Promise(resolve=>{
+    $('dialogTitle').textContent=title;
+    $('dialogMsg').textContent=msg;
+    const foot=$('dialogFoot');
+    foot.innerHTML='';
+    const ok=document.createElement('button');
+    ok.className='btn';
+    ok.textContent='حسناً';
+    ok.onclick=()=>{$('dialogModal').classList.remove('show');resolve()};
+    foot.appendChild(ok);
+    $('dialogModal').classList.add('show');
+  });
+}
+
+function showConfirm(msg,title='تأكيد',confirmText='تأكيد',isDanger=false){
+  return new Promise(resolve=>{
+    $('dialogTitle').textContent=title;
+    $('dialogMsg').textContent=msg;
+    const foot=$('dialogFoot');
+    foot.innerHTML='';
+    const yes=document.createElement('button');
+    yes.className=isDanger?'btn danger':'btn';
+    yes.textContent=confirmText;
+    yes.onclick=()=>{$('dialogModal').classList.remove('show');resolve(true)};
+    const no=document.createElement('button');
+    no.className='btn secondary';
+    no.textContent='إلغاء';
+    no.onclick=()=>{$('dialogModal').classList.remove('show');resolve(false)};
+    foot.append(yes,no);
+    $('dialogModal').classList.add('show');
+  });
+}
+
+function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('data');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+async function persist(){let d=await openDB();await new Promise((res,rej)=>{let t=d.transaction('data','readwrite');t.objectStore('data').put(dbs,'databases');t.oncomplete=res;t.onerror=()=>rej(t.error)});d.close()}
+async function load(){try{let d=await openDB();dbs=await new Promise((res,rej)=>{let r=d.transaction('data').objectStore('data').get('databases');r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)});d.close();if(dbs.length&&!activeId)activeId=dbs[0].id}catch(e){await showAlert('تعذر فتح التخزين المحلي: '+e.message,'خطأ')}render()}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function current(){return dbs.find(x=>x.id===activeId)}
+function normalizeRow(row,len){return Array.from({length:len},(_,i)=>row[i]??'')}
+
+function render(){
+  let total=dbs.reduce((a,x)=>a+x.rows.length,0);
+  $('dbCount').textContent=dbs.length;
+  $('rowCount').textContent=total;
+  $('dbs').innerHTML='';
+  if(!dbs.length)$('dbs').innerHTML='<div class="empty">لم تستورد أي كشف بعد.</div>';
+  dbs.forEach(d=>{
+    let el=document.createElement('div');
+    el.className='db'+(d.id===activeId?' active':'');
+    el.innerHTML=`<div><strong></strong><small></small></div><button class="btn danger" type="button">حذف</button>`;
+    el.querySelector('strong').textContent=d.name;
+    el.querySelector('small').textContent=`${d.rows.length.toLocaleString('ar')} سجل · ${d.headers.length} أعمدة`;
+    el.querySelector('div').onclick=()=>{activeId=d.id;render()};
+    el.querySelector('button').onclick=async e=>{
+      e.stopPropagation();
+      const ok=await showConfirm('حذف قاعدة البيانات «'+d.name+'» من هذا الجهاز؟ لا يمكن التراجع إلا من نسخة احتياطية.','حذف الكشف','حذف',true);
+      if(ok){
+        dbs=dbs.filter(x=>x.id!==d.id);
+        if(activeId===d.id)activeId=dbs[0]?.id||null;
+        await persist();
+        render();
+      }
+    };
+    $('dbs').appendChild(el);
+  });
+  let d=current();
+  $('addBtn').disabled=!d;
+  $('exportBtn').disabled=!d;
+  $('search').disabled=!(d||dbs.length);
+  $('allSearch').disabled=!dbs.length;
+  $('activeMeta').textContent=d?`${d.rows.length.toLocaleString('ar')} سجل`:'لا يوجد كشف محدد';
+  $('recordsTitle').textContent=d?'سجلات: '+d.name:'السجلات';
+  if(!d){
+    $('tableWrap').innerHTML='<div class="empty">اختر كشفاً أو استورد ملف Excel للبدء.</div>';
+    $('shownCount').textContent='0';
+    return;
+  }
+  drawTable();
+}
+
+function drawTable(){
+  let d=current(),q=$('search').value.trim().toLocaleLowerCase(),all=$('allSearch').checked;
+  let matches=[];
+  if(all){
+    dbs.forEach(db=>db.rows.forEach((r,i)=>{if(!q||r.some(v=>String(v??'').toLocaleLowerCase().includes(q)))matches.push({db,r,i})}))
+  }else if(d){
+    d.rows.forEach((r,i)=>{if(!q||r.some(v=>String(v??'').toLocaleLowerCase().includes(q)))matches.push({db:d,r,i})})
+  }
+  visible=matches;
+  $('shownCount').textContent=visible.length.toLocaleString('ar');
+  let table=document.createElement('table'),thead=document.createElement('thead'),tr=document.createElement('tr');
+  if(all){
+    ['الكشف','بيانات السجل','إجراءات'].forEach(h=>{let th=document.createElement('th');th.textContent=h;tr.appendChild(th)})
+  }else if(d){
+    d.headers.forEach(h=>{let th=document.createElement('th');th.textContent=h;tr.appendChild(th)});
+    let th=document.createElement('th');th.textContent='إجراءات';tr.appendChild(th)
+  }
+  thead.appendChild(tr);table.appendChild(thead);
+  let tb=document.createElement('tbody');
+  visible.slice(0,500).forEach(o=>{
+    let row=document.createElement('tr');
+    if(all){
+      let name=document.createElement('td');name.textContent=o.db.name;row.appendChild(name);
+      let data=document.createElement('td');data.textContent=o.db.headers.map((h,i)=>h+': '+(o.r[i]??'')).join(' | ');row.appendChild(data)
+    }else{
+      normalizeRow(o.r,o.db.headers.length).forEach(v=>{let td=document.createElement('td');td.textContent=v??'';row.appendChild(td)})
+    }
+    let td=document.createElement('td');
+    let edit=document.createElement('button');edit.className='btn secondary';edit.textContent='تعديل';
+    edit.onclick=()=>{activeId=o.db.id;render();openEditor(o.i)};
+    let del=document.createElement('button');del.className='btn danger';del.textContent='حذف';del.style.marginRight='5px';
+    del.onclick=async()=>{
+      const ok=await showConfirm('هل تريد حذف هذا السجل؟','حذف سجل','حذف',true);
+      if(ok){o.db.rows.splice(o.i,1);await persist();render()}
+    };
+    td.append(edit,del);row.appendChild(td);tb.appendChild(row)
+  });
+  table.appendChild(tb);
+  $('tableWrap').innerHTML='';
+  if(!visible.length){$('tableWrap').innerHTML='<div class="empty">لا توجد نتائج مطابقة.</div>'}else $('tableWrap').appendChild(table);
+  $('paginationInfo').textContent=visible.length>500?`يتم عرض أول 500 نتيجة من أصل ${visible.length}. استخدم البحث لتضييق النتائج.`:`عدد النتائج: ${visible.length}`
+}
+
+$('search').addEventListener('input',drawTable);
+$('allSearch').addEventListener('change',drawTable);
+$('clearSearch').onclick=()=>{$('search').value='';drawTable()};
+$('importBtn').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async e=>{
+  if(isBusy)return;isBusy=true;
+  try{
+    for(let f of e.target.files){
+      try{
+        let parsed=f.name.toLowerCase().endsWith('.csv')?await parseCSVFile(f):await parseXLSX(f);
+        if(!parsed.headers.length)throw Error('لم أجد صف عناوين في الملف');
+        let name=f.name.replace(/\.(xlsx|csv)$/i,'');
+        let rows=parsed.rows.map(r=>normalizeRow(r,parsed.headers.length));
+        let d={id:uid(),name,headers:parsed.headers,rows,created:new Date().toISOString()};
+        dbs.push(d);activeId=d.id;await persist();
+      }catch(err){
+        await showAlert('تعذر استيراد '+f.name+': '+err.message,'خطأ في الاستيراد');
+      }
+    }
+  }finally{isBusy=false;e.target.value='';render()}
+};
+
+function openEditor(index=null){
+  let d=current();if(!d)return;
+  editingIndex=index;
+  $('modalTitle').textContent=index===null?'إضافة سجل':'تعديل سجل';
+  $('fields').innerHTML='';
+  d.headers.forEach((h,i)=>{
+    let w=document.createElement('div');w.className='field';
+    let l=document.createElement('label');l.textContent=h;
+    let inp=document.createElement('input');inp.dataset.col=i;
+    inp.value=index===null?'':(d.rows[index][i]??'');
+    w.append(l,inp);$('fields').appendChild(w)
+  });
+  $('editModal').classList.add('show');
+}
+$('addBtn').onclick=()=>openEditor();
+$('cancelModal').onclick=()=>$('editModal').classList.remove('show');
+$('saveRecord').onclick=async()=>{
+  if(isBusy)return;let d=current();if(!d)return;isBusy=true;
+  try{
+    let vals=[...$('fields').querySelectorAll('input')].map(x=>x.value);
+    if(editingIndex===null)d.rows.push(vals);else d.rows[editingIndex]=vals;
+    await persist();
+    $('editModal').classList.remove('show');
+    render();
+  }finally{isBusy=false}
+};
+
+// جسر الحفظ المحلي: يدعم AndroidBridge داخل WebView أو التحميل العادي في المتصفح
+function blobToBase64(blob){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=()=>res(String(r.result).split(',')[1]||'');
+    r.onerror=()=>rej(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function saveExportFile(blob,name,mime){
+  try{
+    if(window.AndroidBridge && typeof window.AndroidBridge.saveFile==='function'){
+      const b64=await blobToBase64(blob);
+      const ok=window.AndroidBridge.saveFile(name,b64,mime||blob.type||'application/octet-stream');
+      if(ok!==false){
+        await showAlert('تم إرسال الملف للحفظ على جهازك: '+name,'تم التصدير');
+        return;
+      }
+    }
+    download(blob,name);
+  }catch(e){
+    await showAlert('تعذر حفظ الملف: '+e.message,'خطأ');
+  }
+}
+
+$('exportBtn').onclick=async()=>{
+  let d=current();if(!d)return;
+  try{
+    let blob=makeXLSX(d.headers,d.rows);
+    await saveExportFile(blob,safeName(d.name)+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  }catch(e){await showAlert('تعذر التصدير: '+e.message,'خطأ')}
+};
+
+$('backupBtn').onclick=async()=>{
+  let blob=new Blob([JSON.stringify({version:1,databases:dbs},null,2)],{type:'application/json'});
+  await saveExportFile(blob,'نسخة_احتياطية_الكشوفات.json','application/json');
+};
+
+$('restoreBtn').onclick=()=>$('restoreInput').click();
+$('restoreInput').onchange=async e=>{
+  let f=e.target.files[0];if(!f)return;
+  try{
+    let obj=JSON.parse(await f.text());
+    if(!Array.isArray(obj.databases))throw Error('ملف النسخة غير صالح');
+    const ok=await showConfirm('استبدال الكشوفات الحالية بالنسخة الاحتياطية؟','استعادة نسخة','استبدال',true);
+    if(!ok)return;
+    dbs=obj.databases;activeId=dbs[0]?.id||null;await persist();render();
+    await showAlert('تمت استعادة النسخة الاحتياطية بنجاح.','تم');
+  }catch(err){await showAlert('تعذرت الاستعادة: '+err.message,'خطأ')}
+  e.target.value='';
+};
+
+function safeName(s){return s.replace(/[\\/:*?"<>|]/g,'_')}
+function download(blob,name){let a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+
+async function parseCSVFile(file){let text=await file.text();if(text.charCodeAt(0)===0xFEFF)text=text.slice(1);let rows=[],row=[],v='',q=false;for(let i=0;i<text.length;i++){let c=text[i];if(c==='"'){if(q&&text[i+1]==='"'){v+='"';i++}else q=!q}else if(c===','&&!q){row.push(v);v=''}else if((c==='\n'||c==='\r')&&!q){if(c==='\r'&&text[i+1]==='\n')i++;row.push(v);if(row.some(x=>x!==''))rows.push(row);row=[];v=''}else v+=c}row.push(v);if(row.some(x=>x!==''))rows.push(row);let headers=(rows.shift()||[]).map((x,i)=>String(x||`عمود ${i+1}`).trim());return {headers,rows}}
+async function unzip(buf){let dv=new DataView(buf),eocd=-1;for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65558);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}if(eocd<0)throw Error('صيغة ZIP غير معروفة');let n=dv.getUint16(eocd+10,true),off=dv.getUint32(eocd+16,true),out={};for(let k=0;k<n;k++){if(dv.getUint32(off,true)!==0x02014b50)throw Error('ملف XLSX تالف');let method=dv.getUint16(off+10,true),cs=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lo=dv.getUint32(off+42,true),name=new TextDecoder().decode(new Uint8Array(buf,off+46,nl));let ln=dv.getUint16(lo+26,true),le=dv.getUint16(lo+28,true),start=lo+30+ln+le,raw=buf.slice(start,start+cs);let data;if(method===0)data=raw;else if(method===8){let ds=new DecompressionStream('deflate-raw');data=await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer()}else throw Error('طريقة ضغط غير مدعومة');out[name]=new TextDecoder().decode(data);off+=46+nl+el+cl}return out}
+function xmlDoc(s){return new DOMParser().parseFromString(s,'application/xml')}
+function colIndex(ref){let m=ref.match(/[A-Z]+/);let n=0;for(let c of (m?m[0]:'A'))n=n*26+c.charCodeAt(0)-64;return n-1}
+async function parseXLSX(file){let z=await unzip(await file.arrayBuffer());let wb=xmlDoc(z['xl/workbook.xml']);let rel=xmlDoc(z['xl/_rels/workbook.xml.rels']);let sheet=wb.getElementsByTagName('sheet')[0];if(!sheet)throw Error('لا توجد ورقة عمل');let rid=sheet.getAttribute('r:id'),target='worksheets/sheet1.xml';for(let r of rel.getElementsByTagName('Relationship'))if(r.getAttribute('Id')===rid)target=r.getAttribute('Target').replace(/^\//,'').replace(/^xl\//,'');let path=target.startsWith('xl/')?target:'xl/'+target;let doc=xmlDoc(z[path]);let shared=[];if(z['xl/sharedStrings.xml']){let ss=xmlDoc(z['xl/sharedStrings.xml']);shared=[...ss.getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join(''))}let rows=[];for(let rr of doc.getElementsByTagName('row')){let cells=[];for(let c of rr.children){if(c.tagName!=='c')continue;let idx=colIndex(c.getAttribute('r')||'A1'),type=c.getAttribute('t'),v=c.getElementsByTagName('v')[0]?.textContent??'';let value=type==='s'?(shared[Number(v)]??''):type==='inlineStr'?[...c.getElementsByTagName('t')].map(t=>t.textContent).join(''):type==='b'?(v==='1'?'نعم':'لا'):v;cells[idx]=value}let last=cells.length;rows.push(Array.from({length:last},(_,i)=>cells[i]??''))}while(rows.length&&!rows[0].some(x=>String(x).trim()))rows.shift();let headers=(rows.shift()||[]).map((x,i)=>String(x||`عمود ${i+1}`).trim());let data=rows.filter(r=>r.some(x=>String(x).trim())).map(r=>normalizeRow(r,headers.length));return {headers,rows:data}}
+const enc=new TextEncoder();function crc32(bytes){let c=~0;for(let b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (~c)>>>0}function u16(n){return [n&255,(n>>>8)&255]}function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}function zipStore(files){let locals=[],centrals=[],offset=0;for(let [name,content] of Object.entries(files)){let nb=enc.encode(name),data=enc.encode(content),crc=crc32(data),local=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...nb,...data];locals.push(new Uint8Array(local));let central=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...nb];centrals.push(new Uint8Array(central));offset+=local.length}let csize=centrals.reduce((a,b)=>a+b.length,0),count=locals.length;let end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(count),...u16(count),...u32(csize),...u32(offset),...u16(0)]);return new Blob([...locals,...centrals,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xmlEsc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}function excelCol(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
+function makeXLSX(headers,rows){let all=[headers,...rows],sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';all.forEach((r,ri)=>{sheet+=`<row r="${ri+1}">`;r.forEach((v,ci)=>{let ref=excelCol(ci)+(ri+1);sheet+=`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`});sheet+='</row>'});sheet+='</sheetData></worksheet>';return zipStore({'[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="البيانات" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':sheet})}
+load();
+})();
+</script></body></html>
