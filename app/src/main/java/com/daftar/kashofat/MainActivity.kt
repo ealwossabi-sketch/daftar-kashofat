@@ -1,6 +1,7 @@
 package com.daftar.kashofat
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -12,6 +13,10 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.JsResult
+import android.webkit.JsPromptResult
+import android.widget.EditText
+import android.text.InputType
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -19,6 +24,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 import java.io.FileOutputStream
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -56,6 +64,43 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+                val input = EditText(this@MainActivity).apply {
+                    setText(defaultValue ?: "")
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("دفتر الكشوفات")
+                    .setMessage(message ?: "")
+                    .setView(input)
+                    .setPositiveButton("موافق") { _, _ -> result?.confirm(input.text.toString()) }
+                    .setNegativeButton("إلغاء") { _, _ -> result?.cancel() }
+                    .setOnCancelListener { result?.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("تأكيد")
+                    .setMessage(message ?: "")
+                    .setPositiveButton("متابعة") { _, _ -> result?.confirm() }
+                    .setNegativeButton("إلغاء") { _, _ -> result?.cancel() }
+                    .setOnCancelListener { result?.cancel() }
+                    .show()
+                return true
+            }
+
+            override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult?): Boolean {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("تنبيه")
+                    .setMessage(message ?: "")
+                    .setPositiveButton("حسناً") { _, _ -> result?.confirm() }
+                    .setOnCancelListener { result?.confirm() }
+                    .show()
+                return true
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
@@ -87,6 +132,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidBridge {
+        @JavascriptInterface
+        fun randomSalt(): String {
+            val bytes = ByteArray(16)
+            SecureRandom().nextBytes(bytes)
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        @JavascriptInterface
+        fun hashPassword(password: String, saltHex: String): String {
+            val salt = saltHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            val spec = PBEKeySpec(password.toCharArray(), salt, 120000, 256)
+            return try {
+                val hash = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                    .generateSecret(spec).encoded
+                hash.joinToString("") { "%02x".format(it) }
+            } finally {
+                spec.clearPassword()
+            }
+        }
+
         @JavascriptInterface
         fun saveFile(fileName: String, base64Data: String, mimeType: String): Boolean {
             return try {

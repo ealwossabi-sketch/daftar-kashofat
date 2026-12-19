@@ -49,12 +49,39 @@ td button{padding:6px 9px;font-size:12px}
 .topline h2{margin:0}
 .footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 0}
 @media(min-width:650px){.stats{grid-template-columns:repeat(4,1fr)}.fields{grid-template-columns:1fr 1fr}}
+
+/* إعدادات التخصيص */
+.settingsbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#settingsPanel{display:none}
+#settingsPanel.show{display:block}
+#lockScreen{position:fixed;inset:0;background:#123b35;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px}
+#lockScreen .lockbox{background:#fff;border-radius:18px;padding:22px;width:min(420px,100%);text-align:center}
+#lockScreen h2{margin-top:0;color:#123b35}
+#lockScreen input{margin:10px 0}
+body.with-wallpaper{background-size:cover;background-position:center;background-attachment:fixed}
+body.with-wallpaper main.wrap{background:rgba(243,246,245,.88);border-radius:18px}
+body.with-wallpaper header{background:rgba(18,59,53,.90)}
+
 </style></head>
 <body>
 <header><div class="wrap"><h1>دفتر الكشوفات</h1><p>إدارة ملفات Excel محلياً على جهازك — دون حساب أو اتصال بالإنترنت</p></div></header>
 <main class="wrap">
 <div class="stats"><div class="stat"><b id="dbCount">0</b><span>عدد الكشوفات</span></div><div class="stat"><b id="rowCount">0</b><span>إجمالي السجلات</span></div><div class="stat"><b id="shownCount">0</b><span>نتائج البحث</span></div><div class="stat"><b>محلي</b><span>مكان حفظ البيانات</span></div></div>
 <div class="actions"><button class="btn" id="importBtn">＋ استيراد Excel / CSV</button><input id="fileInput" type="file" accept=".xlsx,.csv" multiple class="hidden"><button class="btn secondary" id="addBtn" disabled>＋ إضافة سجل</button><button class="btn secondary" id="exportBtn" disabled>↓ تصدير Excel</button><button class="btn secondary" id="backupBtn">نسخة احتياطية</button><input id="restoreInput" type="file" accept=".json" class="hidden"><button class="btn secondary" id="restoreBtn">استعادة نسخة</button></div>
+<div class="settingsbar">
+<button class="btn secondary" id="settingsBtn" type="button">⚙ الإعدادات والتخصيص</button>
+</div>
+<section class="panel" id="settingsPanel">
+<h2>الإعدادات والتخصيص</h2>
+<div class="actions">
+<button class="btn secondary" id="wallpaperBtn" type="button">اختيار صورة خلفية</button>
+<button class="btn secondary" id="removeWallpaperBtn" type="button">إزالة الخلفية</button>
+<input id="wallpaperInput" type="file" accept="image/*" class="hidden">
+<button class="btn secondary" id="columnsBtn" type="button">إدارة أعمدة الكشف</button>
+<button class="btn secondary" id="passwordBtn" type="button">تغيير كلمة المرور</button>
+</div>
+<p class="hint">الخلفية والأعمدة وكلمة المرور تحفظ محلياً على هذا الجهاز.</p>
+</section>
 <div class="panel"><div class="topline"><h2>قواعد البيانات / الكشوفات</h2><span class="hint">اختر كشفاً لعرض سجلاته</span></div><div class="dbs" id="dbs"><div class="empty">لم تستورد أي كشف بعد.</div></div></div>
 <div class="panel"><div class="topline"><h2 id="recordsTitle">السجلات</h2><span class="hint" id="activeMeta">لا يوجد كشف محدد</span></div><div class="searchrow" style="margin:12px 0"><input id="search" placeholder="ابحث بالاسم أو بأي بيان..." disabled><button class="btn secondary" id="clearSearch">مسح</button></div><label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:-3px 0 12px"><input id="allSearch" type="checkbox" style="width:auto"> البحث في جميع الكشوفات</label><div class="tablewrap" id="tableWrap"><div class="empty">استورد ملف Excel للبدء.</div></div><p class="hint" id="paginationInfo"></p></div>
 <div class="note">تنبيه خصوصية: تُحفظ البيانات في مساحة التخزين المحلية على هذا الجهاز فقط. لا تُرسل إلى أي خادم. لا تمسح بيانات التطبيق قبل إنشاء نسخة احتياطية.</div>
@@ -67,11 +94,83 @@ td button{padding:6px 9px;font-size:12px}
 <!-- نافذة تنبيه وتأكيد داخلية (بديل alert / confirm للـ WebView) -->
 <div class="modal" id="dialogModal"><div class="dialog"><h3 id="dialogTitle">تنبيه</h3><p class="msg" id="dialogMsg"></p><div class="dialogfoot" id="dialogFoot"></div></div></div>
 
+<div id="lockScreen" class="hidden">
+ <div class="lockbox"><h2>دفتر الكشوفات</h2><p id="lockMessage">أدخل كلمة المرور لفتح التطبيق</p>
+ <input id="lockPassword" type="password" inputmode="numeric" autocomplete="current-password" placeholder="كلمة المرور">
+ <button class="btn" id="unlockBtn" type="button">فتح التطبيق</button>
+ </div>
+</div>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 let dbs=[],activeId=null,editingIndex=null,visible=[],isBusy=false;
 const DB='daftar_kashofat_v1';
+
+const SETTINGS_KEY='daftar_kashofat_settings_v1';
+let appSettings={wallpaper:'',passwordHash:'',passwordSalt:''};
+const encUtf8=new TextEncoder();
+function readSettings(){try{const v=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}');appSettings={...appSettings,...v}}catch(_e){}}
+function writeSettings(){localStorage.setItem(SETTINGS_KEY,JSON.stringify(appSettings))}
+function bytesToHex(b){return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function hashPassword(p,salt){
+ if(window.AndroidBridge && typeof AndroidBridge.hashPassword==='function'){
+  return AndroidBridge.hashPassword(String(p),String(salt));
+ }
+ if(!window.crypto?.subtle) throw Error('التشفير الآمن غير متاح في هذا المتصفح');
+ const key=await crypto.subtle.importKey('raw',encUtf8.encode(p),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encUtf8.encode(salt),iterations:120000,hash:'SHA-256'},key,256);
+ return bytesToHex(bits);
+}
+function makeSalt(){
+ if(window.AndroidBridge && typeof AndroidBridge.randomSalt==='function') return AndroidBridge.randomSalt();
+ if(!window.crypto?.getRandomValues) throw Error('مولّد كلمات المرور الآمن غير متاح');
+ return makeSalt();
+}
+async function passwordReady(){
+ if(!appSettings.passwordHash){
+   const p=prompt('أنشئ كلمة مرور للتطبيق (4 أحرف أو أرقام على الأقل):');
+   if(p===null||p.length<4){$('lockScreen').classList.remove('hidden');$('lockMessage').textContent='يجب إنشاء كلمة مرور من 4 خانات على الأقل ثم اضغط فتح التطبيق';$('unlockBtn').textContent='إنشاء كلمة المرور';return false}
+   appSettings.passwordSalt=makeSalt();
+   appSettings.passwordHash=await hashPassword(p,appSettings.passwordSalt);writeSettings();
+   alert('تم إنشاء كلمة المرور. احتفظ بها جيداً؛ لا توجد استعادة تلقائية إذا نسيتها.');
+   return true;
+ }
+ $('lockScreen').classList.remove('hidden');return false;
+}
+async function verifyUnlock(){
+ const p=$('lockPassword').value;
+ try{
+  if(await hashPassword(p,appSettings.passwordSalt)===appSettings.passwordHash){
+   $('lockScreen').classList.add('hidden');$('lockPassword').value='';return true;
+  }
+  $('lockMessage').textContent='كلمة المرور غير صحيحة';return false;
+ }catch(e){$('lockMessage').textContent=e.message;return false}
+}
+function applyWallpaper(){
+ if(appSettings.wallpaper){document.body.style.backgroundImage=`url("${appSettings.wallpaper}")`;document.body.classList.add('with-wallpaper')}
+ else{document.body.style.backgroundImage='';document.body.classList.remove('with-wallpaper')}
+}
+async function manageColumns(){
+ const d=current();if(!d){await showAlert('اختر كشفاً أولاً لإدارة أعمدته.');return}
+ const action=prompt('اكتب: إضافة أو إعادة تسمية أو حذف');
+ if(!action)return;
+ if(action==='إضافة'){
+  const name=prompt('اكتب اسم العمود الجديد:');if(!name?.trim())return;
+  d.headers.push(name.trim());d.rows.forEach(r=>r.push(''));
+ }else if(action==='إعادة تسمية'){
+  const list=d.headers.map((h,i)=>`${i+1}. ${h}`).join('\n');
+  const n=Number(prompt('رقم العمود:\n'+list));if(!Number.isInteger(n)||n<1||n>d.headers.length)return;
+  const name=prompt('الاسم الجديد:',d.headers[n-1]);if(!name?.trim())return;d.headers[n-1]=name.trim();
+ }else if(action==='حذف'){
+  const list=d.headers.map((h,i)=>`${i+1}. ${h}`).join('\n');
+  const n=Number(prompt('رقم العمود المراد حذفه:\n'+list));if(!Number.isInteger(n)||n<1||n>d.headers.length)return;
+  if(d.headers.length<=1){await showAlert('لا يمكن حذف العمود الأخير.');return}
+  if(!confirm('سيتم حذف بيانات هذا العمود من سجلات هذا الكشف. هل تتابع؟'))return;
+  d.headers.splice(n-1,1);d.rows.forEach(r=>r.splice(n-1,1));
+ }else{await showAlert('الأمر غير معروف. استخدم إضافة أو إعادة تسمية أو حذف.');return}
+ await persist();render();await showAlert('تم تحديث أعمدة الكشف.');
+}
+
 
 // نوافذ داخلية بديلة عن alert و confirm لضمان العمل داخل Android WebView
 function showAlert(msg,title='تنبيه'){
@@ -311,6 +410,50 @@ async function parseXLSX(file){let z=await unzip(await file.arrayBuffer());let w
 const enc=new TextEncoder();function crc32(bytes){let c=~0;for(let b of bytes){c^=b;for(let j=0;j<8;j++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (~c)>>>0}function u16(n){return [n&255,(n>>>8)&255]}function u32(n){return [n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]}function zipStore(files){let locals=[],centrals=[],offset=0;for(let [name,content] of Object.entries(files)){let nb=enc.encode(name),data=enc.encode(content),crc=crc32(data),local=[...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...nb,...data];locals.push(new Uint8Array(local));let central=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...nb];centrals.push(new Uint8Array(central));offset+=local.length}let csize=centrals.reduce((a,b)=>a+b.length,0),count=locals.length;let end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(count),...u16(count),...u32(csize),...u32(offset),...u16(0)]);return new Blob([...locals,...centrals,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
 function xmlEsc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}function excelCol(n){let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 function makeXLSX(headers,rows){let all=[headers,...rows],sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';all.forEach((r,ri)=>{sheet+=`<row r="${ri+1}">`;r.forEach((v,ci)=>{let ref=excelCol(ci)+(ri+1);sheet+=`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`});sheet+='</row>'});sheet+='</sheetData></worksheet>';return zipStore({'[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>','_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="البيانات" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>','xl/worksheets/sheet1.xml':sheet})}
+
+$('settingsBtn').onclick=()=>$('settingsPanel').classList.toggle('show');
+$('wallpaperBtn').onclick=()=>$('wallpaperInput').click();
+$('wallpaperInput').onchange=async e=>{
+ const f=e.target.files?.[0];if(!f)return;
+ if(!f.type.startsWith('image/')){await showAlert('اختر ملف صورة فقط.');return}
+ if(f.size>2*1024*1024){await showAlert('حجم الصورة أكبر من 2 ميجابايت. اختر صورة أصغر.');return}
+ const reader=new FileReader();reader.onload=()=>{appSettings.wallpaper=String(reader.result);writeSettings();applyWallpaper();showAlert('تم تعيين الخلفية وحفظها.')};
+ reader.onerror=()=>showAlert('تعذر قراءة الصورة.');reader.readAsDataURL(f);e.target.value='';
+};
+$('removeWallpaperBtn').onclick=async()=>{appSettings.wallpaper='';writeSettings();applyWallpaper();await showAlert('تمت إزالة الخلفية.')};
+$('columnsBtn').onclick=manageColumns;
+$('passwordBtn').onclick=async()=>{
+ const old=prompt('أدخل كلمة المرور الحالية:');if(old===null)return;
+ if(!appSettings.passwordHash||await hashPassword(old,appSettings.passwordSalt)!==appSettings.passwordHash){await showAlert('كلمة المرور الحالية غير صحيحة.');return}
+ const p=prompt('أدخل كلمة المرور الجديدة (4 خانات على الأقل):');if(p===null)return;
+ if(p.length<4){await showAlert('كلمة المرور قصيرة جداً.');return}
+ appSettings.passwordSalt=makeSalt();
+ appSettings.passwordHash=await hashPassword(p,appSettings.passwordSalt);writeSettings();
+ await showAlert('تم تغيير كلمة المرور.');
+};
+$('unlockBtn').onclick=async()=>{
+ if(!appSettings.passwordHash){
+  const p=prompt('أنشئ كلمة مرور للتطبيق (4 خانات على الأقل):');
+  if(!p||p.length<4){$('lockMessage').textContent='كلمة المرور يجب أن تكون 4 خانات على الأقل';return}
+  try{appSettings.passwordSalt=makeSalt();appSettings.passwordHash=await hashPassword(p,appSettings.passwordSalt);writeSettings();$('lockScreen').classList.add('hidden');$('unlockBtn').textContent='فتح التطبيق';await showAlert('تم إنشاء كلمة المرور. احتفظ بها جيداً.')}catch(e){$('lockMessage').textContent=e.message}
+ }else await verifyUnlock();
+};
+$('lockPassword').addEventListener('keydown',e=>{if(e.key==='Enter')verifyUnlock()});
+readSettings();applyWallpaper();
+(async()=>{
+ try{
+  if(!appSettings.passwordHash){
+   const p=prompt('لأول تشغيل، أنشئ كلمة مرور للتطبيق (4 خانات على الأقل):');
+   if(p&&p.length>=4){
+    appSettings.passwordSalt=makeSalt();
+    appSettings.passwordHash=await hashPassword(p,appSettings.passwordSalt);writeSettings();
+   }else{
+    $('lockScreen').classList.remove('hidden');
+    $('lockMessage').textContent='أنشئ كلمة مرور من 4 خانات على الأقل ثم اضغط فتح التطبيق';$('unlockBtn').textContent='إنشاء كلمة المرور';
+   }
+  }else{$('lockScreen').classList.remove('hidden')}
+ }catch(e){$('lockScreen').classList.remove('hidden');$('lockMessage').textContent=e.message}
+})();
 load();
 })();
 </script></body></html>
