@@ -53,7 +53,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee signature-check.txt
-          ACTUAL=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}' signature-check.txt)
+          ACTUAL=$(awk '/V2 Signer: certificate SHA-256 digest:/ {print tolower($NF); exit}' signature-check.txt)
           EXPECTED=4944b60a9d487ccd13f26b40b86a1fb6e954e1a4ea9020bb36eda8d71769e558
           test -n "$ACTUAL"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
