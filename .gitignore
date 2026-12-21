@@ -1,0 +1,11 @@
+keystore.properties
+*.jks
+*.keystore
+SIGNING_PRIVATE_KEEP_SAFE.txt
+SIGNING_KEYSTORE_BASE64.txt
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
